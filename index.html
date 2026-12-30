@@ -213,6 +213,7 @@
     .ring:before { width: 54px; height: 54px; }
     .content { flex: 1 1 auto; min-height: 0; margin: 0; gap: 14px; grid-template-columns: minmax(0, 1fr) 290px; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
     .main-column, .side-column { min-height: 0; gap: 10px; }
+    .side-column { overflow: auto; }
     .main-column { grid-template-rows: minmax(0, 1fr); }
     .main-column > .panel { display: flex; min-height: 0; height: 100%; flex-direction: column; overflow: hidden; }
     .panel-head { padding: 13px 16px 10px; }
@@ -226,6 +227,20 @@
     .side-panel { padding: 13px 15px; }
     .plan-text { margin: 8px 0; font-size: 13px; line-height: 1.4; }
     .recap-box { margin: 8px 0; padding: 8px 10px; font-size: 12px; }
+    .assistant-goals { display: grid; gap: 7px; margin: 9px 0 10px; }
+    .assistant-goal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: #fbfcf9; }
+    .assistant-goal span { min-width: 0; overflow-wrap: anywhere; font-size: 11px; font-weight: 650; }
+    .assistant-goal button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 16px; }
+    .assistant-goal button:hover { background: #edf3ec; color: var(--red); }
+    .goal-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .goal-form .field { height: 34px; }
+    .goal-form .button { min-height: 34px; height: 34px; padding: 0 10px; }
+    .assistant-plan { display: grid; gap: 7px; margin: 10px 0 0; }
+    .assistant-step { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 8px; align-items: start; padding: 8px 9px; border-left: 3px solid var(--lime); background: #f7f8f4; border-radius: 6px; }
+    .assistant-step strong { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: var(--green-dark); color: white; font-size: 10px; }
+    .assistant-step div { min-width: 0; font-size: 10px; line-height: 1.45; color: #59645b; overflow-wrap: anywhere; }
+    .assistant-step b { display: block; color: var(--ink); font-size: 11px; margin-bottom: 2px; }
+    .assistant-empty { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 8px 0 0; }
     .reminder-setting { padding-top: 8px; margin-top: 8px; }
     .sound-row { padding-top: 8px; }
     .history-section { flex: 1 1 auto; min-height: 0; margin: 0; padding: 15px 18px; overflow: hidden; }
@@ -361,7 +376,7 @@
         <label class="remember-user"><input id="rememberUsername" type="checkbox" checked>Remember my username on this device</label>
         <button class="button primary" id="authSubmitButton" type="submit">Sign in</button>
       </form>
-      <p class="auth-hint">Data stays in this browser and does not sync to other devices. Your passphrase encrypts it and is never saved; keep a JSON backup because passphrases cannot be reset.</p>
+      <p class="auth-hint">Data is stored in per-user JSON files on this local server. Passwords are salted and hashed; keep a JSON backup for portability.</p>
       <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
     </section>
   </main>
@@ -386,6 +401,7 @@
       </section>
       <aside class="side-column">
         <section class="panel side-panel"><h2 class="panel-title">Today's intention</h2><div class="plan-text" id="planText">What would make today feel meaningful?</div><button class="text-action" id="editPlan">Write your plan →</button><div class="focus-bar"><span id="focusFill" style="width:0%"></span></div><div class="progress-copy"><span>Your progress</span><strong id="miniProgress">0%</strong></div></section>
+        <section class="panel side-panel"><h2 class="panel-title">Personal assistant</h2><p class="panel-subtitle">Goals and a plan that adapts to today's activities.</p><div class="assistant-goals" id="assistantGoals"></div><form class="goal-form" id="goalForm"><input class="field" id="goalInput" aria-label="Personal goal" placeholder="Add a goal..." maxlength="160" required><button class="button primary" type="submit">Add</button></form><div class="assistant-plan" id="assistantPlan"></div></section>
         <section class="panel side-panel"><h2 class="panel-title">End-of-day note</h2><div class="recap-box" id="recapText">Your evening reflection will live here.</div><button class="text-action" id="editRecap">Reflect on today →</button></section>
         <section class="panel side-panel"><h2 class="panel-title">Gentle reminders</h2><div class="reminder-setting"><div><strong>Alarm sound</strong><small>Play a tone when a task is due</small></div><input class="toggle" id="soundToggle" type="checkbox" aria-label="Enable alarm sound" checked></div><div class="reminder-setting"><div><strong>Browser notifications</strong><small id="notificationStatus">Allow alerts on this device</small></div><input class="toggle" id="notificationToggle" type="checkbox" aria-label="Enable browser notifications"></div><div class="sound-row"><span>Repeat pending reminders</span><select id="defaultRepeat" aria-label="Default repeat interval"><option value="10">10 minutes</option><option value="15" selected>15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></div></section>
       </aside>
@@ -412,8 +428,8 @@
       const rememberedUsernameKey = 'daywell-remembered-username';
       const today = new Date();
       const dayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-      const defaults = { days: {}, settings: { sound: true, notifications: false, repeat: 15 } };
-      const makeDefaultState = () => ({ days: {}, settings: { ...defaults.settings } });
+      const defaults = { days: {}, goals: [], settings: { sound: true, notifications: false, repeat: 15 } };
+      const makeDefaultState = () => ({ days: {}, goals: [], settings: { ...defaults.settings } });
       const accountStorageKey = (username) => `${storeKey}:${encodeURIComponent(username.trim().toLowerCase())}`;
       const findSavedProfile = (username) => {
         const normalizedUsername = username.trim().toLowerCase();
@@ -450,6 +466,12 @@
       const normalizeState = (value) => {
         if (!value || typeof value !== 'object') throw new Error('Invalid Daywell data.');
         const normalized = makeDefaultState();
+        normalized.goals = (Array.isArray(value.goals) ? value.goals : [])
+          .filter((goal) => goal && typeof goal === 'object' && typeof goal.title === 'string' && goal.title.trim())
+          .map((goal) => ({
+            id: String(goal.id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`)),
+            title: goal.title.trim().slice(0, 160)
+          }));
         normalized.settings = { ...defaults.settings, ...(value.settings || {}) };
         normalized.settings.sound = normalized.settings.sound !== false;
         normalized.settings.notifications = Boolean(normalized.settings.notifications);
@@ -487,24 +509,31 @@
         const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, user.key, new TextEncoder().encode(plainText));
         return { version: 1, username: user.username, salt: bytesToBase64(user.salt), iv: bytesToBase64(iv), ciphertext: bytesToBase64(new Uint8Array(encrypted)) };
       };
-      const persistEncrypted = async (snapshot, user) => {
-        try {
-          const record = await encryptProfile(snapshot, user);
-          localStorage.setItem(user.profileKey, JSON.stringify(record));
-          if (currentUser === user) setSyncStatus('Encrypted locally');
-          return true;
-        } catch {
-          if (currentUser === user) setSyncStatus('Local save failed');
-          return false;
-        }
+      const apiRequest = async (url, options = {}) => {
+        const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+        if (currentUser?.token) headers.Authorization = `Bearer ${currentUser.token}`;
+        const endpoint = window.location.protocol === 'file:' ? `http://localhost:${window.location.port || 3000}${url}` : url;
+        const response = await fetch(endpoint, { ...options, headers });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'The request could not be completed.');
+        return payload;
       };
       const save = () => {
         if (!currentUser) return;
         const snapshot = JSON.stringify(state);
-        setSyncStatus('Encrypting…');
+        setSyncStatus('Saving…');
         clearTimeout(saveTimer);
         const user = currentUser;
-        saveTimer = setTimeout(() => { saveTimer = null; void persistEncrypted(snapshot, user); }, 180);
+        saveTimer = setTimeout(async () => {
+          saveTimer = null;
+          try {
+            await apiRequest('/api/state', { method: 'PUT', body: snapshot });
+            if (currentUser === user) setSyncStatus('Saved locally');
+          } catch (error) {
+            if (currentUser === user) setSyncStatus('Local save failed');
+            showToast(error.message);
+          }
+        }, 180);
       };
       const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
       const timeText = (value) => {
@@ -537,6 +566,44 @@
         setTimeout(() => $('#modalInput').focus(), 0);
       };
       const closeModal = () => { $('#modalBackdrop').classList.remove('open'); modalTaskId = null; };
+      const renderAssistant = () => {
+        const goals = state.goals || [];
+        $('#assistantGoals').innerHTML = goals.length
+          ? goals.map((goal) => `<div class="assistant-goal"><span>${escapeHtml(goal.title)}</span><button type="button" data-remove-goal="${escapeHtml(goal.id)}" aria-label="Remove goal ${escapeHtml(goal.title)}" title="Remove goal">×</button></div>`).join('')
+          : '<p class="assistant-empty">Add a goal so the assistant can suggest focused, realistic next steps.</p>';
+
+        const pending = day.tasks.filter((task) => !task.done);
+        const timedPending = pending.filter((task) => task.time).sort((first, second) => first.time.localeCompare(second.time));
+        const nextTask = timedPending.find((task) => {
+          const [hour, minute] = task.time.split(':').map(Number);
+          const dueMinutes = hour * 60 + minute;
+          const now = new Date();
+          return dueMinutes >= now.getHours() * 60 + now.getMinutes();
+        }) || pending[0];
+        const steps = [];
+        if (!goals.length) {
+          steps.push({ label: 'Set your direction', text: 'Add one outcome you want to move forward today. The plan will adapt around it.' });
+        } else {
+          steps.push({ label: 'Start with the goal', text: `Choose the smallest visible action for “${goals[0].title}”. Aim for 15–25 minutes, not perfection.` });
+        }
+        if (nextTask) {
+          steps.push({
+            label: nextTask.time ? 'Next scheduled activity' : 'Next step',
+            text: nextTask.time
+              ? `“${nextTask.title}” is next at ${timeText(nextTask.time)}. Keep its reminder on and complete the linked next action before it is due.`
+              : `“${nextTask.title}” has no time yet. Set a reminder time and reserve a small focus block for it.`
+          });
+        } else if (goals.length) {
+          steps.push({ label: 'Create today’s action', text: 'Add one goal-aligned activity to the list and give it a reminder time.' });
+        }
+        steps.push({
+          label: 'Protect the day',
+          text: pending.length
+            ? `${pending.length} ${pending.length === 1 ? 'activity remains' : 'activities remain'}; group short tasks together, take a 5-minute break after 25 minutes, and revisit reminders as needed.`
+            : 'Take a short review: capture what moved forward, then add tomorrow’s first step.'
+        });
+        $('#assistantPlan').innerHTML = steps.map((step, index) => `<div class="assistant-step"><strong>${index + 1}</strong><div><b>${escapeHtml(step.label)}</b>${escapeHtml(step.text)}</div></div>`).join('');
+      };
       const render = () => {
         if (!day || !currentUser) return;
         const done = day.tasks.filter((task) => task.done).length;
@@ -558,6 +625,7 @@
         $('#notificationToggle').checked = Boolean(state.settings.notifications && 'Notification' in window && Notification.permission === 'granted');
         $('#defaultRepeat').value = String(state.settings.repeat);
         $('#notificationStatus').textContent = !('Notification' in window) ? 'Not supported in this browser' : Notification.permission === 'denied' ? 'Blocked in browser settings' : state.settings.notifications ? 'Alerts are enabled' : 'Allow alerts on this device';
+        renderAssistant();
         const list = $('#taskList');
         if (!total) {
           list.innerHTML = '<div class="empty-state"><strong>A clear list is a good place to start.</strong><span>Add one small task below and build from there.</span></div>';
@@ -748,6 +816,20 @@
         $('#taskTitle').value = '';
         save(); render(); showToast('Task added to today.');
       });
+      $('#goalForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const title = $('#goalInput').value.trim();
+        if (!title) return;
+        state.goals.push({ id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`, title });
+        $('#goalInput').value = '';
+        save(); render(); showToast('Goal added to your personal plan.');
+      });
+      $('#assistantGoals').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-remove-goal]');
+        if (!button) return;
+        state.goals = state.goals.filter((goal) => goal.id !== button.dataset.removeGoal);
+        save(); render(); showToast('Goal removed.');
+      });
       $('#taskList').addEventListener('click', (event) => {
         const button = event.target.closest('[data-action]');
         if (!button) return;
@@ -854,7 +936,7 @@
         $('#authScreen').hidden = true;
         $('#appShell').hidden = false;
         $('#accountEmail').textContent = user.username;
-        setSyncStatus('Encrypted locally');
+        setSyncStatus('Saved locally');
         render();
         promptAtDayBoundary();
       };
@@ -879,62 +961,43 @@
       $('#registerModeButton').addEventListener('click', () => setAuthMode('register'));
       $('#authForm').addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (!crypto?.subtle) { $('#authMessage').textContent = 'Encrypted local profiles need a browser with Web Crypto enabled. Open Daywell from localhost or HTTPS.'; return; }
         const username = $('#usernameInput').value.trim().toLowerCase();
         const passphrase = $('#passwordInput').value;
         if (username.length < 2) { $('#authMessage').textContent = 'Enter a username or email with at least two characters.'; return; }
         if (passphrase.length < 8) { $('#authMessage').textContent = 'Use a passphrase with at least 8 characters.'; return; }
-        const profileKey = accountStorageKey(username);
         const button = $('#authSubmitButton');
         button.disabled = true;
-        $('#authMessage').textContent = authMode === 'register' ? 'Creating encrypted profile…' : 'Unlocking local profile…';
+        $('#authMessage').textContent = authMode === 'register' ? 'Creating local account…' : 'Signing in…';
         try {
           if (authMode === 'register') {
-            if (findSavedProfile(username)) throw new Error('An account with that username already exists on this browser.');
             if (passphrase !== $('#confirmPasswordInput').value) throw new Error('The passphrases do not match.');
-            const salt = crypto.getRandomValues(new Uint8Array(16));
-            const key = await deriveEncryptionKey(passphrase, salt);
-            const user = { username, key, salt, profileKey };
-            let initialState = makeDefaultState();
-            let migratedLegacy = false;
-            const legacy = localStorage.getItem(legacyStoreKey);
-            if (legacy && window.confirm('Import the existing planner data on this device into this local profile?')) {
-              try { initialState = normalizeState(JSON.parse(legacy)); migratedLegacy = true; }
-              catch { throw new Error('The older planner data could not be read, so this account was not created.'); }
-            }
-            const encryptedProfile = await encryptProfile(JSON.stringify(initialState), user);
-            localStorage.setItem(profileKey, JSON.stringify(encryptedProfile));
-            if (migratedLegacy) localStorage.removeItem(legacyStoreKey);
+            const result = await apiRequest('/api/register', { method: 'POST', body: JSON.stringify({ username, password: passphrase, state: makeDefaultState() }) });
+            currentUser = { username: result.username, token: result.token };
             rememberUsername(username);
-            openLocalProfile(user, initialState);
+            openLocalProfile(currentUser, result.state);
           } else {
-            const account = findSavedProfile(username);
-            if (!account) throw new Error('USERNAME_NOT_FOUND');
-            const { profile: savedProfile, profileKey: savedProfileKey } = account;
-            const salt = base64ToBytes(savedProfile.salt);
-            const key = await deriveEncryptionKey(passphrase, salt);
-            const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(savedProfile.iv) }, key, base64ToBytes(savedProfile.ciphertext));
-            const profileState = normalizeState(JSON.parse(new TextDecoder().decode(decrypted)));
+            const result = await apiRequest('/api/login', { method: 'POST', body: JSON.stringify({ username, password: passphrase }) });
+            currentUser = { username: result.username, token: result.token };
             rememberUsername(username);
-            openLocalProfile({ username: String(savedProfile.username || username).trim().toLowerCase(), key, salt, profileKey: savedProfileKey }, profileState);
+            openLocalProfile(currentUser, result.state);
           }
           $('#passwordInput').value = '';
           $('#confirmPasswordInput').value = '';
         } catch (error) {
-          if (authMode === 'login') {
-            $('#authMessage').textContent = error.message === 'USERNAME_NOT_FOUND'
-              ? 'No account found for this username in this browser. Check the address bar (localhost/HTTPS) and make sure you created the account here.'
-              : 'The passphrase is incorrect for this account.';
-          } else {
-            $('#authMessage').textContent = error.message || 'Could not create this local account.';
-          }
+          $('#authMessage').textContent = error.message || 'Could not complete authentication.';
         } finally {
           button.disabled = false;
         }
       });
       const downloadBackup = () => {
         if (!currentUser) return;
-        const backup = { format: 'daywell-json-backup', version: 1, exportedAt: new Date().toISOString(), ...state };
+        const backup = {
+          format: 'daywell-json-backup',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          username: currentUser.username,
+          data: state
+        };
         const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
         const link = document.createElement('a');
         link.href = url;
@@ -967,7 +1030,6 @@
       $('#signOutButton').addEventListener('click', async () => {
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = null;
-        if (currentUser) await persistEncrypted(JSON.stringify(state), currentUser);
         currentUser = null;
         state = makeDefaultState();
         day = null;
@@ -976,19 +1038,18 @@
         setAuthMode('login');
         $('#passwordInput').value = '';
         $('#confirmPasswordInput').value = '';
-        $('#authMessage').textContent = 'Signed out. Your encrypted profile stays on this browser.';
+        $('#authMessage').textContent = 'Signed out. Your server-side profile stays saved.';
         document.querySelector('.account-menu').open = false;
       });
       try { $('#usernameInput').value = localStorage.getItem(rememberedUsernameKey) || ''; }
       catch { /* The username field can be filled manually. */ }
-      if (!crypto?.subtle) $('#authMessage').textContent = 'Encrypted local profiles need a browser with Web Crypto enabled. Open Daywell from localhost or HTTPS.';
       setInterval(checkReminders, 30000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) checkReminders(); });
       window.addEventListener('pagehide', () => {
         if (currentUser && saveTimer) {
           clearTimeout(saveTimer);
           saveTimer = null;
-          void persistEncrypted(JSON.stringify(state), currentUser);
+          void apiRequest('/api/state', { method: 'PUT', body: JSON.stringify(state) }).catch(() => {});
         }
       });
     })();
